@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="原創戰棋 RPG《霧鐘誓約》。穿過霧中的渡口，讓北境的鐘聲再次響起。">
+<meta name="theme-color" content="#0a1420">
+<title>霧鐘誓約 · Mistbell Oath</title>
+<link rel="icon" href="index.icon.png">
+<link rel="apple-touch-icon" href="index.apple-touch-icon.png">
+<link rel="preload" as="image" href="boot-cover.webp">
+<style>
+:root{color-scheme:dark;background:#0a1420;color:#f5e7cb}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none}
+#canvas{display:block;touch-action:none;-webkit-tap-highlight-color:transparent}
+#canvas:focus{outline:none}
+[hidden]{display:none!important}
+.boot{position:fixed;inset:0;display:grid;align-items:end;justify-items:start;overflow:auto;
+padding:max(24px,env(safe-area-inset-top)) max(28px,env(safe-area-inset-right)) max(28px,env(safe-area-inset-bottom)) max(28px,env(safe-area-inset-left));
+background:linear-gradient(0deg,#0a1420 3%,#0a1420de 30%,#0a142012 72%),
+linear-gradient(90deg,#0a1420d6,#0a142000 80%),url(boot-cover.webp) 65% 44% / cover no-repeat #0a1420;
+font:16px/1.6 system-ui,-apple-system,sans-serif}
+.panel{width:min(100%,31rem);margin:0 0 clamp(0px,5vh,44px) clamp(0px,4vw,58px)}
+.mark{color:#e7c688;letter-spacing:.28em;font-size:.8rem;font-weight:600}
+.mark::before{content:"";display:inline-block;width:.58rem;height:.58rem;margin-right:.8rem;background:#e7c688;transform:rotate(45deg)}
+h1{font:600 clamp(2.6rem,7.4vw,5.1rem)/1.16 "Songti TC","Noto Serif CJK TC",serif;margin:.44rem 0 .75rem;text-shadow:0 3px 12px #0a1420}
+#boot-note{margin:.6rem 0;color:#e3ddce}
+progress{appearance:none;width:100%;height:.23rem;border:0;border-radius:0;background:#445164;color:#e4c083;display:block}
+progress::-webkit-progress-bar{background:#445164}
+progress::-webkit-progress-value{background:#e4c083}
+progress::-moz-progress-bar{background:#e4c083}
+progress:indeterminate{border-left:3rem solid #e4c083}
+#actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:.9rem}
+button,a{font:inherit;min-height:44px;padding:.47rem .9rem}
+button{border:1px solid #e4c083;color:#f5e7cb;background:#1e3545;cursor:pointer}
+a{color:#f5dfa8;text-underline-offset:.22em}
+button:focus-visible,a:focus-visible{outline:2px solid #abdfff;outline-offset:4px}
+@media(orientation:portrait){.boot{background-position:center,center,94% 44%}}
+@media(max-height:480px){.panel{margin-bottom:0} h1{font-size:2.55rem}}
+</style>
+</head>
+<body>
+<canvas id="canvas" aria-label="霧鐘誓約遊戲畫面" tabindex="0"></canvas>
+<main class="boot" id="boot">
+  <div class="panel">
+    <div class="mark">MISTBELL OATH</div>
+    <h1>霧鐘誓約</h1>
+    <p id="boot-note" role="status">正在準備渡口…</p>
+    <progress id="boot-progress" aria-label="遊戲載入進度" max="100"></progress>
+    <div id="actions" hidden>
+      <button type="button" id="retry">重新載入</button>
+    </div>
+    <noscript>請在瀏覽器啟用 JavaScript，再重新載入遊戲。</noscript>
+  </div>
+</main>
+<script>
+const GODOT_CONFIG = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":11250116,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+const GAME_PACK_REV = '37cd1971cff40da4';
+const nativeFetch = window.fetch.bind(window);
+window.fetch = (input, init) => {
+    const target = new URL(input instanceof Request ? input.url : String(input), document.baseURI);
+    if (target.pathname.endsWith('/index.wasm')) {
+        return nativeFetch(new URL('index.wasm.pack', target), init).then(r => {
+            if (!r.ok || !r.body) return r;
+            return new Response(r.body.pipeThrough(new DecompressionStream('gzip')), {
+                status: 200, headers: {'content-type': 'application/wasm'}
+            });
+        });
+    }
+    if (target.pathname.endsWith('/index.pck')) {
+        target.searchParams.set('v', GAME_PACK_REV);
+        return nativeFetch(target, init);
+    }
+    return nativeFetch(input, init);
+};
+const canvas = document.getElementById('canvas');
+const panel = document.getElementById('boot');
+const note = document.getElementById('boot-note');
+const bar = document.getElementById('boot-progress');
+const actions = document.getElementById('actions');
+document.getElementById('retry').addEventListener('click', () => location.reload());
+let done = false;
+let failed = false;
+let percent = 0;
+const slow = setTimeout(() => {
+    if (!done && !failed) {
+        note.textContent = '載入比平常久。你可以繼續等待，或重新載入。';
+        actions.hidden = false;
+    }
+}, 40000);
+function fail(message, error) {
+    if (error) console.error(error);
+    failed = true;
+    clearTimeout(slow);
+    panel.hidden = false;
+    note.textContent = message;
+    bar.hidden = true;
+    actions.hidden = false;
+    document.getElementById('retry').focus({preventScroll:true});
+}
+function loadEngine() {
+    return new Promise((resolve, reject) => {
+        const script = document.createElement('script');
+        script.src = 'index.js';
+        script.onload = resolve;
+        script.onerror = () => reject(new Error('Engine bundle download failed'));
+        document.head.appendChild(script);
+    });
+}
+canvas.addEventListener('webglcontextlost', e => {
+    e.preventDefault();
+    fail('圖形暫時中斷。重新載入後，可從上次成功的自動存檔繼續。');
+});
+(async () => {
+    if (typeof DecompressionStream !== 'function') {
+        fail('這個瀏覽器版本無法載入新版。請更新 Safari 或 Chrome，再重新載入。');
+        return;
+    }
+    try {
+        await loadEngine();
+        const missing = Engine.getMissingFeatures({threads:false});
+        if (missing.length) {
+            fail('這個瀏覽器無法啟用新版需要的 3D 功能。請用支援 WebGL 2 的 Safari 或 Chrome。');
+            return;
+        }
+        const engine = new Engine(GODOT_CONFIG);
+        await engine.startGame({canvas, onProgress(current, total) {
+            if (failed || actions.hidden===false) return;
+            if (current>0 && total>0) {
+                percent = Math.max(percent, Math.min(100, Math.floor(100*current/total)));
+                note.textContent = percent===100 ? '正在喚醒鐘塔…' : '正在載入遊戲… '+percent+'%';
+                bar.value = percent;
+            }
+        }});
+        if (failed) return;
+        done = true;
+        clearTimeout(slow);
+        panel.hidden = true;
+        canvas.focus({preventScroll:true});
+    } catch (error) {
+        fail('遊戲沒有載入完成。請確認網路連線，再重新載入。',error);
+    }
+})();
+</script>
+</body>
+</html>

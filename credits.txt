@@ -1,0 +1,12 @@
+霧鐘誓約 · Mistbell Oath
+版本：RC 4
+
+使用 Godot Engine，MIT License：https://godotengine.org/license/
+Godot 與第三方組件聲明：https://godotengine.org/license/
+字型：Noto Serif CJK TC、Noto Sans CJK TC；採用 SIL Open Font License 字元子集。見同目錄 font-license.txt。
+
+片頭曲：《夜明けの鐘》。原創日文歌詞與編曲。
+演唱版人聲：つくよみちゃんUTAU音源（Tsukuyomi-chan UTAU Voicebank；CV: Rei Yumesaki）。
+https://tyc.rei-yumesaki.net/material/utau/
+https://tyc.rei-yumesaki.net/material/utau/terms/english/
+遊戲內只有混音後的片頭音軌，不包含原始音源。純配樂版不使用該音源。
